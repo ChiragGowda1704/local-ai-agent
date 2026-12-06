@@ -25,13 +25,6 @@ import './App.css';
 
 const MOBILE_BP = 860;
 
-const CARDS = [
-  { icon: '🧮', title: 'Do the math', text: 'What is 1847 * 23 + 560?' },
-  { icon: '🕒', title: 'Check the time', text: 'What is the current date and time?' },
-  { icon: '🔎', title: 'Search my docs', text: 'When is the Project Falcon launch and what is its budget?' },
-  { icon: '📂', title: 'Browse files', text: 'What files do I have in the workspace?' },
-];
-
 const TOOL_META: Record<string, { icon: string; label: string }> = {
   calculator: { icon: '🧮', label: 'Calculator' },
   get_current_time: { icon: '🕒', label: 'Clock' },
@@ -587,7 +580,7 @@ export default function App() {
     }
   }
 
-  const activeTitle = conversations.find((c) => c.id === activeId)?.title ?? 'New chat';
+  const activeTitle = conversations.find((c) => c.id === activeId)?.title;
 
   return (
     <>
@@ -726,7 +719,7 @@ export default function App() {
             <button className="toggle-btn" onClick={toggleSidebar} title="Toggle sidebar (⌘B)" aria-label="Toggle sidebar">
               <SidebarIcon />
             </button>
-            <h2>{activeTitle}</h2>
+            {activeTitle && <h2>{activeTitle}</h2>}
             {models.length > 1 && (
               <label className="model-pick" title="Switch model: ⚡ faster, 🧠 smarter">
                 <select value={model} onChange={(e) => setModel(e.target.value)} disabled={loading}>
@@ -747,20 +740,6 @@ export default function App() {
                   <Orb size={92} />
                   <span className="kicker">Meet Clank</span><h1>Less typing. More doing.</h1>
                   <p>Ask me anything, from quick questions and code to your own documents. I run fully on your machine, so nothing leaves your laptop. Drop a PDF anywhere to teach me something new.</p>
-                  <div className="cards">
-                    {CARDS.map((c, i) => (
-                      <button
-                        key={c.title}
-                        className="card"
-                        style={{ animationDelay: `${300 + i * 90}ms` }}
-                        onClick={() => send(c.text)}
-                      >
-                        <span className="card-icon">{c.icon}</span>
-                        <span className="card-title">{c.title}</span>
-                        <span className="card-text">{c.text}</span>
-                      </button>
-                    ))}
-                  </div>
                 </div>
               )}
 
