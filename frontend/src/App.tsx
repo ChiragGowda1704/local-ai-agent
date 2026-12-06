@@ -739,7 +739,7 @@ export default function App() {
                 <div className="hero">
                   <Orb size={92} />
                   <span className="kicker">Meet Clank</span><h1>Less typing. More doing.</h1>
-                  <p>Ask me anything, from quick questions and code to your own documents. I run fully on your machine, so nothing leaves your laptop. Drop a PDF anywhere to teach me something new.</p>
+                  <p>Ask me anything, from quick questions and code to your own documents.</p>
                 </div>
               )}
 
