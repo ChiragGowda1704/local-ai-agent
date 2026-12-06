@@ -41,15 +41,6 @@ export interface DocumentInfo {
   ingested_at: string;
 }
 
-export type AgentEvent =
-  | { type: 'start'; conversationId: string }
-  | { type: 'token'; text: string }
-  | { type: 'reset' }
-  | { type: 'tool_start'; tool: string; args: Record<string, unknown> }
-  | { type: 'tool_end'; tool: string; result: string }
-  | { type: 'done'; conversationId: string; reply: string; steps: Step[]; iterations: number }
-  | { type: 'error'; message: string };
-
 export interface RepoInfo {
   id: number;
   owner: string;
@@ -61,3 +52,12 @@ export interface RepoInfo {
   file_count: number;
   chunk_count: number;
 }
+
+export type AgentEvent =
+  | { type: 'start'; conversationId: string }
+  | { type: 'token'; text: string }
+  | { type: 'reset' }
+  | { type: 'tool_start'; tool: string; args: Record<string, unknown> }
+  | { type: 'tool_end'; tool: string; result: string }
+  | { type: 'done'; conversationId: string; reply: string; steps: Step[]; iterations: number }
+  | { type: 'error'; message: string };

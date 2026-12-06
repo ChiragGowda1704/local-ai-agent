@@ -1,4 +1,4 @@
-import type { AgentEvent, Conversation, ConversationDetail, DocumentInfo } from './types';
+import type { AgentEvent, Conversation, ConversationDetail, DocumentInfo, RepoInfo } from './types';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
 
@@ -46,6 +46,22 @@ export function uploadDocument(file: File) {
   });
 }
 
+/* ---------- models ---------- */
+export const listModels = () => request<{ default: string; models: string[] }>('/llm/models');
+
+/* ---------- repos ---------- */
+export const listRepos = () => request<RepoInfo[]>('/repos');
+
+export const addRepo = (url: string) =>
+  request<RepoInfo>('/repos', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+
+export const deleteRepo = (id: number) =>
+  request<{ ok: boolean }>(`/repos/${id}`, { method: 'DELETE' });
+
 /* ---------- streaming chat (Server-Sent Events over fetch) ---------- */
 export async function streamAgent(
   conversationId: string | null,
@@ -53,13 +69,14 @@ export async function streamAgent(
   onEvent: (event: AgentEvent) => void,
   signal: AbortSignal,
   model?: string,
+  repoId?: number,
 ): Promise<void> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}/agent/chat/stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ conversationId: conversationId ?? undefined, message, model }),
+      body: JSON.stringify({ conversationId: conversationId ?? undefined, message, model, repoId }),
       signal,
     });
   } catch {
@@ -100,6 +117,3 @@ export async function streamAgent(
     throw err;
   }
 }
-
-export const listModels = () =>
-  request<{ default: string; models: string[] }>('/llm/models');

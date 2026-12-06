@@ -9,18 +9,22 @@ import {
 } from 'react';
 import Markdown from 'react-markdown';
 import {
+  addRepo,
   deleteConversation,
   deleteDocument,
   getConversation,
   listConversations,
   listDocuments,
   listModels,
+  listRepos,
   streamAgent,
   uploadDocument,
 } from './api';
 import type { Conversation, DocumentInfo, Step, UiMessage } from './types';
 import NeuralBackground from './components/NeuralBackground';
 import Orb from './components/Orb';
+import RepoPanel, { type SelectedRepo } from './components/RepoPanel';
+import { citeComponents } from './components/citations';
 import './App.css';
 
 const MOBILE_BP = 860;
@@ -31,6 +35,11 @@ const TOOL_META: Record<string, { icon: string; label: string }> = {
   list_files: { icon: '📂', label: 'List files' },
   read_file: { icon: '📄', label: 'Read file' },
   search_documents: { icon: '🔎', label: 'Search docs' },
+  web_search: { icon: '🌐', label: 'Web search' },
+  search_code: { icon: '🔎', label: 'Search code' },
+  grep_repo: { icon: '🧵', label: 'Grep' },
+  read_repo_file: { icon: '📄', label: 'Read code' },
+  list_repo_files: { icon: '��️', label: 'List files' },
 };
 
 const THEMES = [
@@ -47,7 +56,7 @@ const speedIcon = (name: string) => {
   return (m ? parseFloat(m[1]) : 7) <= 4 ? '⚡' : '🧠';
 };
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
-const docIcon = (name: string) => (/\.pdf$/i.test(name) ? '📕' : /\.md$/i.test(name) ? '📝' : '��');
+const docIcon = (name: string) => (/\.pdf$/i.test(name) ? '📕' : /\.md$/i.test(name) ? '📝' : '📄');
 
 function loadTheme(): ThemeId {
   try {
@@ -115,7 +124,15 @@ function ToolTimeline({ steps }: { steps: Step[] }) {
 }
 
 /* ---------- assistant message ---------- */
-function AssistantMessage({ m, onGrow }: { m: UiMessage; onGrow: () => void }) {
+function AssistantMessage({
+  m,
+  onGrow,
+  repoUrl,
+}: {
+  m: UiMessage;
+  onGrow: () => void;
+  repoUrl?: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -151,7 +168,9 @@ function AssistantMessage({ m, onGrow }: { m: UiMessage; onGrow: () => void }) {
         {showBubble && (
           <div className={`bubble assistant ${m.error ? 'error' : ''}`}>
             <div className="md">
-              <Markdown>{m.streaming ? m.content + '▍' : m.content}</Markdown>
+              <Markdown components={citeComponents(repoUrl)}>
+                {m.streaming ? m.content + '▍' : m.content}
+              </Markdown>
             </div>
           </div>
         )}
@@ -179,6 +198,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(initialSidebarOpen);
   const [theme, setTheme] = useState<ThemeId>(loadTheme);
   const [uploading, setUploading] = useState(0);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState<string>(() => {
     try {
@@ -187,7 +207,7 @@ export default function App() {
       return '';
     }
   });
-  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [repo, setRepo] = useState<SelectedRepo | null>(null);
   const [dragging, setDragging] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string; kind: 'ok' | 'error' } | null>(null);
 
@@ -200,6 +220,8 @@ export default function App() {
   const scrollToBottom = useCallback((smooth: boolean) => {
     bottomRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' });
   }, []);
+
+  // while streaming, only follow the text if the reader is already near the bottom
   const growScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 140) scrollToBottom(false);
@@ -296,6 +318,13 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  /* two-step delete resets after 3 seconds */
+  useEffect(() => {
+    if (!confirmKey) return;
+    const t = setTimeout(() => setConfirmKey(null), 3000);
+    return () => clearTimeout(t);
+  }, [confirmKey]);
+
   /* cursor spotlight */
   useEffect(() => {
     let raf = 0;
@@ -324,7 +353,7 @@ export default function App() {
       } else if (mod && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         toggleSidebar();
-      } else if (e.key === '/' && document.activeElement?.tagName !== 'TEXTAREA') {
+      } else if (e.key === '/' && document.activeElement?.tagName !== 'TEXTAREA' && document.activeElement?.tagName !== 'INPUT') {
         e.preventDefault();
         inputRef.current?.focus();
       }
@@ -409,12 +438,6 @@ export default function App() {
     if (files.length) uploadFiles(files);
   }
 
-  useEffect(() => {
-    if (!confirmKey) return;
-    const t = setTimeout(() => setConfirmKey(null), 3000);
-    return () => clearTimeout(t);
-  }, [confirmKey]);
-
   async function removeDoc(source: string) {
     try {
       await deleteDocument(source);
@@ -456,6 +479,52 @@ export default function App() {
     }
   }
 
+  // If the message contains a GitHub link, index that repo first (reusing it if it is already indexed)
+  async function resolveRepo(
+    content: string,
+    patch: (fn: (m: UiMessage) => UiMessage) => void,
+    signal: AbortSignal,
+  ): Promise<SelectedRepo | null> {
+    const m = content.match(
+      /(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?=[\s/?#),]|$)/i,
+    );
+    if (!m) return repo;
+
+    const owner = m[1];
+    const name = m[2];
+    const url = `https://github.com/${owner}/${name}`;
+    if (repo && repo.url.toLowerCase() === url.toLowerCase()) return repo;
+
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const find = async () =>
+      (await listRepos()).find(
+        (r) => r.owner.toLowerCase() === owner.toLowerCase() && r.name.toLowerCase() === name.toLowerCase(),
+      );
+
+    let info = await find();
+    if (!info || info.status === 'failed') {
+      info = await addRepo(url);
+      window.dispatchEvent(new Event('repos-changed'));
+    }
+
+    while (info.status === 'indexing') {
+      if (signal.aborted) return repo;
+      const shown = info;
+      patch((msg) => ({
+        ...msg,
+        content: `Reading **${owner}/${name}**… ${shown.progress}%\n\n${shown.message}`,
+      }));
+      await sleep(1500);
+      info = (await find()) ?? info;
+    }
+    if (info.status !== 'ready') throw new Error(info.message || 'Could not index that repository');
+    window.dispatchEvent(new Event('repos-changed'));
+
+    const selected: SelectedRepo = { id: info.id, label: `${info.owner}/${info.name}`, url: info.url };
+    setRepo(selected);
+    return selected;
+  }
+
   /* sending (streaming) */
   async function send(text: string) {
     const content = text.trim();
@@ -480,6 +549,9 @@ export default function App() {
     abortRef.current = controller;
 
     try {
+      const useRepo = await resolveRepo(content, patch, controller.signal);
+      patch((m) => ({ ...m, content: '' }));
+
       await streamAgent(
         activeId,
         content,
@@ -538,6 +610,7 @@ export default function App() {
         },
         controller.signal,
         model || undefined,
+        useRepo?.id,
       );
     } catch (err) {
       patch((m) => ({ ...m, content: errMsg(err), error: true, streaming: false }));
@@ -653,6 +726,8 @@ export default function App() {
             {conversations.length === 0 && <p className="empty-list">Your chats will show up here</p>}
           </div>
 
+          <RepoPanel selectedId={repo?.id ?? null} onSelect={setRepo} disabled={loading} onToast={showToast} />
+
           <div className="docs">
             <div className="docs-head">
               <span>Knowledge base</span>
@@ -720,6 +795,14 @@ export default function App() {
               <SidebarIcon />
             </button>
             {activeTitle && <h2>{activeTitle}</h2>}
+            {repo && (
+              <span className="repo-pill" title="Chatting about this repository">
+                📦 {repo.label}
+                <button onClick={() => setRepo(null)} aria-label="Leave repo mode">
+                  ×
+                </button>
+              </span>
+            )}
             {models.length > 1 && (
               <label className="model-pick" title="Switch model: ⚡ faster, 🧠 smarter">
                 <select value={model} onChange={(e) => setModel(e.target.value)} disabled={loading}>
@@ -738,8 +821,13 @@ export default function App() {
               {messages.length === 0 && (
                 <div className="hero">
                   <Orb size={92} />
-                  <span className="kicker">Meet Clank</span><h1>Less typing. More doing.</h1>
-                  <p>Ask me anything, from quick questions and code to your own documents.</p>
+                  <span className="kicker">Meet Clank</span>
+                  <h1>Less typing. More doing.</h1>
+                  <p>
+                    Ask me anything, from quick questions and code to your own documents. Paste a GitHub link to chat
+                    about any codebase. The AI runs on your machine, and the web is only searched when you need fresh
+                    facts. Drop a PDF anywhere to teach me something new.
+                  </p>
                 </div>
               )}
 
@@ -751,7 +839,7 @@ export default function App() {
                     </div>
                   </div>
                 ) : (
-                  <AssistantMessage key={m.id} m={m} onGrow={growScroll} />
+                  <AssistantMessage key={m.id} m={m} onGrow={growScroll} repoUrl={repo?.url} />
                 ),
               )}
               <div ref={bottomRef} />
