@@ -49,3 +49,15 @@ export type AgentEvent =
   | { type: 'tool_end'; tool: string; result: string }
   | { type: 'done'; conversationId: string; reply: string; steps: Step[]; iterations: number }
   | { type: 'error'; message: string };
+
+export interface RepoInfo {
+  id: number;
+  owner: string;
+  name: string;
+  url: string;
+  status: 'indexing' | 'ready' | 'failed';
+  progress: number;
+  message: string;
+  file_count: number;
+  chunk_count: number;
+}

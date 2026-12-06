@@ -274,3 +274,36 @@
   background: var(--glass); border: 1px solid var(--border); transition: border-color .2s, background .2s; }
 .model-pick select:hover:not(:disabled) { border-color: rgba(var(--accent-rgb), .6); background: rgba(var(--accent-rgb), .12); }
 .model-pick select:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ================= Repo Agent ================= */
+.convos { min-height: 90px; }
+.repos { display: flex; flex-direction: column; gap: 8px; max-height: 30%; padding-top: 12px; border-top: 1px solid var(--border); }
+.repo-add { display: flex; gap: 6px; }
+.repo-input { flex: 1; min-width: 0; padding: 7px 12px; border-radius: 999px; font: inherit; font-size: 12.5px; color: var(--text); outline: none;
+  background: rgba(255, 255, 255, .05); border: 1px solid var(--border); transition: border-color .2s; }
+.repo-input:focus { border-color: rgba(var(--accent-rgb), .7); }
+.repo-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.repo { padding: 8px 10px; border-radius: 12px; cursor: pointer; border: 1px solid transparent; animation: slide-in .4s both; transition: background .2s, border-color .2s; }
+.repo:hover { background: var(--glass); }
+.repo:hover .del, .repo:hover .repo-btn { opacity: 1; }
+.repo.active { background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .55); }
+.repo-top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.repo-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d6d9e8; }
+.repo-btn { opacity: 0; color: var(--muted); font-size: 14px; padding: 0 4px; transition: opacity .2s, color .2s; }
+.repo-btn:hover { color: #fff; }
+.repo-meta { margin-top: 2px; font-size: 11px; color: var(--muted); }
+.repo.failed .repo-meta { color: #ff9aa5; }
+.bar { height: 4px; margin-top: 7px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .08); }
+.bar > i { display: block; height: 100%; border-radius: 4px; transition: width .6s ease;
+  background: linear-gradient(90deg, var(--a1), var(--a2), var(--a3), var(--a1)); background-size: 200% 100%; animation: gradient-pan 1.6s linear infinite; }
+
+.repo-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 999px; font-size: 12.5px; white-space: nowrap;
+  background: rgba(var(--accent-rgb), .18); border: 1px solid rgba(var(--accent-rgb), .5); animation: pop .4s cubic-bezier(.3, 1.6, .5, 1) both; }
+.repo-pill button { width: 20px; height: 20px; border-radius: 50%; font-size: 13px; line-height: 1; background: rgba(255, 255, 255, .12); transition: background .2s; }
+.repo-pill button:hover { background: rgba(244, 63, 94, .7); }
+
+/* clickable citations */
+.cite { display: inline-flex; align-items: center; gap: 5px; margin: 0 1px; padding: 1px 9px 1px 7px; border-radius: 999px; font-size: .86em; text-decoration: none; color: #e8ebff;
+  background: rgba(var(--accent-rgb), .16); border: 1px solid rgba(var(--accent-rgb), .45); transition: background .2s, transform .2s, box-shadow .2s; }
+.cite:hover { background: rgba(var(--accent-rgb), .32); transform: translateY(-1px); box-shadow: 0 6px 16px -8px rgba(var(--accent-rgb), .9); }
+.cite em { font-style: normal; color: var(--a2); }

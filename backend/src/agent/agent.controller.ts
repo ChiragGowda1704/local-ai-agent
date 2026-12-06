@@ -1,13 +1,22 @@
-import { BadRequestException, Body, Controller, Logger, Post, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Logger,
+  NotFoundException,
+  Post,
+  Res,
+} from '@nestjs/common';
 import type { ServerResponse } from 'node:http';
 import { AgentService } from './agent.service.js';
 import type { AgentEvent, AgentResult } from './agent.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
+import { ReposService } from '../repos/repos.service.js';
 import { RequestAbortedError } from '../llm/errors.js';
 
 const MAX_MESSAGE_CHARS = 4000;
 
-type ChatBody = { conversationId?: string; message?: string; model?: string };
+type ChatBody = { conversationId?: string; message?: string; model?: string; repoId?: number };
 
 @Controller('agent')
 export class AgentController {
@@ -16,6 +25,7 @@ export class AgentController {
   constructor(
     private readonly agent: AgentService,
     private readonly conversations: ConversationsService,
+    private readonly repos: ReposService,
   ) {}
 
   private async prepare(body: ChatBody) {
@@ -23,6 +33,15 @@ export class AgentController {
     if (!message) throw new BadRequestException('`message` must be a non-empty string');
     if (message.length > MAX_MESSAGE_CHARS) {
       throw new BadRequestException(`Message is too long (max ${MAX_MESSAGE_CHARS} characters)`);
+    }
+
+    // Repo mode: the repo must exist and be fully indexed
+    let repoId: number | undefined;
+    if (body.repoId !== undefined && body.repoId !== null) {
+      const repo = await this.repos.get(Number(body.repoId));
+      if (!repo) throw new NotFoundException('Repository not found');
+      if (repo.status !== 'ready') throw new BadRequestException('That repository is not ready yet');
+      repoId = repo.id;
     }
 
     let conversationId = body.conversationId;
@@ -36,7 +55,7 @@ export class AgentController {
     }
 
     const history = await this.conversations.history(conversationId);
-    return { conversationId, message, history, created };
+    return { conversationId, message, history, created, repoId };
   }
 
   private async save(
@@ -51,9 +70,13 @@ export class AgentController {
   // Plain JSON version (handy for curl)
   @Post('chat')
   async chat(@Body() body: ChatBody) {
-    const { conversationId, message, history, created } = await this.prepare(body);
+    const { conversationId, message, history, created, repoId } = await this.prepare(body);
     try {
-      const result = await this.agent.run([...history, { role: 'user', content: message }], body.model);
+      const result = await this.agent.run(
+        [...history, { role: 'user', content: message }],
+        body.model,
+        repoId,
+      );
       await this.save(conversationId, message, result);
       return { conversationId, ...result };
     } catch (err) {
@@ -65,7 +88,7 @@ export class AgentController {
   // Server-Sent Events version (used by the React app)
   @Post('chat/stream')
   async chatStream(@Body() body: ChatBody, @Res() res: ServerResponse) {
-    const { conversationId, message, history, created } = await this.prepare(body);
+    const { conversationId, message, history, created, repoId } = await this.prepare(body);
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -96,6 +119,7 @@ export class AgentController {
         send,
         abort.signal,
         body.model,
+        repoId,
       );
       await this.save(conversationId, message, result);
       send({ type: 'done', conversationId, ...result });

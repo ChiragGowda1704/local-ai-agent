@@ -94,7 +94,7 @@ export class LlmService implements OnModuleInit {
         tools,
         stream,
         keep_alive: KEEP_ALIVE,
-        options: { temperature: 0.3, num_ctx: 8192 },
+        options: { temperature: 0.3, num_ctx: 16384 },
       }),
       signal,
     });

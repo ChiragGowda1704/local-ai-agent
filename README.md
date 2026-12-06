@@ -10,6 +10,7 @@ A fully local AI agent with tool use and document Q&A. It runs on your own machi
 - **Agent loop built from scratch**: instructions, tool registry, decision step, execution loop, loop guard and step limit (no agent framework)
 - **Tool use**: calculator, clock, file listing, file reading (sandboxed to one folder) and document search
 - **Live web search**: current events, scores and prices through Tavily (free tier), with a no-key Wikipedia fallback
+- **Repo Agent**: paste a public GitHub URL, ask questions about the code, and get answers with clickable `file:line` citations (semantic search, exact-text grep and file reading tools)
 - **RAG over your documents**: drop in `.txt`, `.md` or `.pdf` files. They are chunked, embedded with `nomic-embed-text` and stored in PostgreSQL + pgvector
 - **Live streaming**: tokens and tool calls stream to the UI over Server-Sent Events, with a working Stop button that cancels the model request
 - **Persistent memory**: conversations are stored in PostgreSQL and fed back to the model as context
@@ -94,6 +95,7 @@ Node.js 22+, [Ollama](https://ollama.com), PostgreSQL 17 with the pgvector exten
 | `OLLAMA_MODEL` | `qwen2.5:7b` | Default chat model (use `qwen2.5:3b` for a faster, lighter one) |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Embedding model (768 dimensions) |
 | `TAVILY_API_KEY` | _(empty)_ | Optional. Enables live web search; without it Clank falls back to Wikipedia |
+| `GITHUB_TOKEN` | _(empty)_ | Optional. Lets the Repo Agent index private repositories |
 | `VITE_API_URL` | `http://localhost:3001` | Backend URL used by the frontend |
 
 ## API
@@ -108,6 +110,8 @@ Node.js 22+, [Ollama](https://ollama.com), PostgreSQL 17 with the pgvector exten
 | POST | `/documents/upload` | Upload and index a file (multipart, field `file`) |
 | POST | `/documents/search` | Debug: semantic search over chunks |
 | DELETE | `/documents/:source` | Remove a document |
+| GET, POST | `/repos` | List repos / add or re-index a GitHub repo |
+| DELETE | `/repos/:id` | Remove an indexed repo |
 
 ## Tests
 
