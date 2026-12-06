@@ -4,9 +4,9 @@ import { DocumentsService, SearchHit } from './documents.service.js';
 
 // Tune these if answers feel off (check real scores with POST /documents/search)
 const MIN_SCORE = 0.55; // ignore weak matches
-const TOP_K = 6;
+const TOP_K = 4;
 const WHOLE_DOC_MAX_CHUNKS = 12; // short docs (like a resume) can be given in full
-const MAX_CONTEXT_CHARS = 9000;
+const MAX_CONTEXT_CHARS = 6500;
 
 export interface DocumentContext {
   names: string[];

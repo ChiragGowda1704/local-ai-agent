@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { LlmService } from '../llm/llm.service.js';
 import { RequestAbortedError } from '../llm/errors.js';
 import { ChatMessage } from '../llm/llm.types.js';
-import { DocumentContext, DocumentContextService } from '../documents/document-context.service.js';
+import { DocumentContextService } from '../documents/document-context.service.js';
 import { ToolRegistry } from './tools/tool-registry.js';
 
 const MAX_ITERATIONS = 5;
@@ -21,24 +21,17 @@ Style: be clear and concise. Use Markdown (lists, code blocks) when it helps. If
 
 If a tool returns an error, explain it or try another approach. Never repeat the exact same tool call.`;
 
-function buildSystemPrompt(ctx: DocumentContext): string {
-  if (!ctx.names.length) {
+// Kept identical between messages so Ollama can cache the start of the prompt
+function buildSystemPrompt(names: string[]): string {
+  if (!names.length) {
     return `${BASE_PROMPT}\n\nThe user has not added any documents to the knowledge base yet.`;
   }
-
-  let section =
-    `The user's knowledge base contains these files: ${ctx.names.join(', ')}.\n` +
+  return (
+    `${BASE_PROMPT}\n\n` +
+    `The user's knowledge base contains these files: ${names.join(', ')}.\n` +
     `Phrases like "my resume", "this document" or "the file" refer to these files.\n` +
-    `If the user asks about their documents and you cannot find the answer in them, say so instead of guessing.`;
-
-  if (ctx.excerpts) {
-    section +=
-      `\n\nExcerpts that may be relevant to the latest message are below. ` +
-      `If the question is about the user's documents, answer from them and mention the file name. ` +
-      `If the question is unrelated to them, ignore the excerpts and answer normally.\n\n` +
-      `--- EXCERPTS ---\n${ctx.excerpts}\n--- END EXCERPTS ---`;
-  }
-  return `${BASE_PROMPT}\n\n${section}`;
+    `If the user asks about their documents and you cannot find the answer in them, say so instead of guessing.`
+  );
 }
 
 export interface AgentStep {
@@ -74,26 +67,34 @@ export class AgentService {
   ) {}
 
   // Non-streaming version (used by POST /agent/chat)
-  run(history: ChatMessage[]): Promise<AgentResult> {
-    return this.execute(history, () => undefined);
+  run(history: ChatMessage[], model?: string): Promise<AgentResult> {
+    return this.execute(history, () => undefined, undefined, model);
   }
 
   async execute(
     history: ChatMessage[],
     emit: (event: AgentEvent) => void,
     signal?: AbortSignal,
+    model?: string,
   ): Promise<AgentResult> {
-    // Look up the user's documents for this message and put what's relevant in front of the model
+    // Look up the user's documents for this message
     const lastUser = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
     const ctx = await this.context.build(lastUser);
     this.logger.log(
       `Document context: ${ctx.names.length} file(s), ${ctx.excerpts ? ctx.excerpts.length + ' chars of excerpts' : 'no excerpts'}`,
     );
 
-    const messages: ChatMessage[] = [
-      { role: 'system', content: buildSystemPrompt(ctx) },
-      ...history.filter((m) => m.role !== 'system'),
-    ];
+    // Excerpts go next to the question (for the model only, they are not saved in the chat history)
+    const convo: ChatMessage[] = history.filter((m) => m.role !== 'system').map((m) => ({ ...m }));
+    const last = convo[convo.length - 1];
+    if (ctx.excerpts && last?.role === 'user') {
+      last.content =
+        `${last.content}\n\n---\n` +
+        `Excerpts from the user's documents. Use them only if they are relevant to the question above, and mention the file name when you do:\n` +
+        `${ctx.excerpts}\n---`;
+    }
+
+    const messages: ChatMessage[] = [{ role: 'system', content: buildSystemPrompt(ctx.names) }, ...convo];
     const steps: AgentStep[] = [];
     const seen = new Set<string>();
 
@@ -109,6 +110,7 @@ export class AgentService {
           emit({ type: 'token', text });
         },
         signal,
+        model,
       );
       messages.push(reply);
 

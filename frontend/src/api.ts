@@ -52,13 +52,14 @@ export async function streamAgent(
   message: string,
   onEvent: (event: AgentEvent) => void,
   signal: AbortSignal,
+  model?: string,
 ): Promise<void> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}/agent/chat/stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ conversationId: conversationId ?? undefined, message }),
+      body: JSON.stringify({ conversationId: conversationId ?? undefined, message, model }),
       signal,
     });
   } catch {
@@ -99,3 +100,6 @@ export async function streamAgent(
     throw err;
   }
 }
+
+export const listModels = () =>
+  request<{ default: string; models: string[] }>('/llm/models');

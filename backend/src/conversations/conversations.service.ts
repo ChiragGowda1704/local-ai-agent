@@ -46,7 +46,7 @@ export class ConversationsService {
   }
 
   // The last N messages as plain text, which is what we feed back to the model
-  async history(id: string, limit = 20): Promise<ChatMessage[]> {
+  async history(id: string, limit = 12): Promise<ChatMessage[]> {
     const { rows } = await this.db.pool.query<{ role: 'user' | 'assistant'; content: string }>(
       `SELECT role, content FROM (
          SELECT id, role, content FROM messages

@@ -14,6 +14,7 @@ import {
   getConversation,
   listConversations,
   listDocuments,
+  listModels,
   streamAgent,
   uploadDocument,
 } from './api';
@@ -47,6 +48,11 @@ const THEMES = [
 type ThemeId = (typeof THEMES)[number]['id'];
 
 const newId = () => crypto.randomUUID();
+// ⚡ small and fast, 🧠 bigger and smarter
+const speedIcon = (name: string) => {
+  const m = name.match(/(\d+(?:\.\d+)?)b/i);
+  return (m ? parseFloat(m[1]) : 7) <= 4 ? '⚡' : '🧠';
+};
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 const docIcon = (name: string) => (/\.pdf$/i.test(name) ? '📕' : /\.md$/i.test(name) ? '📝' : '��');
 
@@ -180,6 +186,14 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(initialSidebarOpen);
   const [theme, setTheme] = useState<ThemeId>(loadTheme);
   const [uploading, setUploading] = useState(0);
+  const [models, setModels] = useState<string[]>([]);
+  const [model, setModel] = useState<string>(() => {
+    try {
+      return localStorage.getItem('agent-model') ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string; kind: 'ok' | 'error' } | null>(null);
@@ -262,6 +276,25 @@ export default function App() {
       /* ignore */
     }
   }, [theme]);
+
+  /* available models */
+  useEffect(() => {
+    listModels()
+      .then((r) => {
+        setModels(r.models);
+        setModel((cur) => (cur && r.models.includes(cur) ? cur : r.default));
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!model) return;
+    try {
+      localStorage.setItem('agent-model', model);
+    } catch {
+      /* ignore */
+    }
+  }, [model]);
 
   /* toast auto-hide */
   useEffect(() => {
@@ -511,6 +544,7 @@ export default function App() {
           }
         },
         controller.signal,
+        model || undefined,
       );
     } catch (err) {
       patch((m) => ({ ...m, content: errMsg(err), error: true, streaming: false }));
@@ -693,6 +727,17 @@ export default function App() {
               <SidebarIcon />
             </button>
             <h2>{activeTitle}</h2>
+            {models.length > 1 && (
+              <label className="model-pick" title="Switch model: ⚡ faster, 🧠 smarter">
+                <select value={model} onChange={(e) => setModel(e.target.value)} disabled={loading}>
+                  {models.map((name) => (
+                    <option key={name} value={name}>
+                      {speedIcon(name)} {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </header>
 
           <div className="scroll" ref={scrollRef}>

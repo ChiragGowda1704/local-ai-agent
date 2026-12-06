@@ -1,10 +1,15 @@
-import { Body, Controller, Post, BadRequestException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post } from '@nestjs/common';
 import { LlmService } from './llm.service.js';
 import { ChatMessage } from './llm.types.js';
 
 @Controller('llm')
 export class LlmController {
   constructor(private readonly llm: LlmService) {}
+
+  @Get('models')
+  models() {
+    return this.llm.listModels();
+  }
 
   @Post('chat')
   async chat(@Body() body: { messages: ChatMessage[] }) {

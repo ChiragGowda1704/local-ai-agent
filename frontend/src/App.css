@@ -266,3 +266,11 @@
   .actions { opacity: 1; }
   .del { opacity: .8; }
 }
+
+/* ===== model picker ===== */
+.model-pick { position: relative; margin-left: auto; }
+.model-pick::after { content: '▾'; position: absolute; right: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 11px; pointer-events: none; }
+.model-pick select { appearance: none; -webkit-appearance: none; padding: 8px 32px 8px 14px; border-radius: 999px; font: inherit; font-size: 12.5px; color: #e6e8f5; cursor: pointer;
+  background: var(--glass); border: 1px solid var(--border); transition: border-color .2s, background .2s; }
+.model-pick select:hover:not(:disabled) { border-color: rgba(var(--accent-rgb), .6); background: rgba(var(--accent-rgb), .12); }
+.model-pick select:disabled { opacity: .5; cursor: not-allowed; }

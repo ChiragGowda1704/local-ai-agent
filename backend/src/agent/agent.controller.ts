@@ -7,7 +7,7 @@ import { RequestAbortedError } from '../llm/errors.js';
 
 const MAX_MESSAGE_CHARS = 4000;
 
-type ChatBody = { conversationId?: string; message?: string };
+type ChatBody = { conversationId?: string; message?: string; model?: string };
 
 @Controller('agent')
 export class AgentController {
@@ -53,7 +53,7 @@ export class AgentController {
   async chat(@Body() body: ChatBody) {
     const { conversationId, message, history, created } = await this.prepare(body);
     try {
-      const result = await this.agent.run([...history, { role: 'user', content: message }]);
+      const result = await this.agent.run([...history, { role: 'user', content: message }], body.model);
       await this.save(conversationId, message, result);
       return { conversationId, ...result };
     } catch (err) {
@@ -95,6 +95,7 @@ export class AgentController {
         [...history, { role: 'user', content: message }],
         send,
         abort.signal,
+        body.model,
       );
       await this.save(conversationId, message, result);
       send({ type: 'done', conversationId, ...result });

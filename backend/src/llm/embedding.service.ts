@@ -1,9 +1,21 @@
-import { BadGatewayException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  Logger,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 @Injectable()
-export class EmbeddingService {
+export class EmbeddingService implements OnModuleInit {
+  private readonly logger = new Logger(EmbeddingService.name);
   private readonly baseUrl = process.env.OLLAMA_URL ?? 'http://localhost:11434';
   private readonly model = process.env.OLLAMA_EMBED_MODEL ?? 'nomic-embed-text';
+
+  // Load the embedding model at startup so the first search isn't slow
+  onModuleInit() {
+    this.embed(['warm up']).catch((e) => this.logger.warn(`Embedding warm-up skipped: ${e.message}`));
+  }
 
   async embed(texts: string[]): Promise<number[][]> {
     const out: number[][] = [];
@@ -16,7 +28,7 @@ export class EmbeddingService {
         res = await fetch(`${this.baseUrl}/api/embed`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: this.model, input: batch }),
+          body: JSON.stringify({ model: this.model, input: batch, keep_alive: '30m' }),
         });
       } catch {
         throw new ServiceUnavailableException('Cannot reach Ollama for embeddings');
