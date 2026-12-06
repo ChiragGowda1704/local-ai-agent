@@ -3,6 +3,7 @@ import { ToolSchema } from '../../llm/llm.types.js';
 import { DocumentsService } from '../../documents/documents.service.js';
 import { Tool } from './tool.types.js';
 import { calculator, getCurrentTime, listFiles, readFileTool } from './builtin-tools.js';
+import { webSearchTool } from './web-search.js';
 
 @Injectable()
 export class ToolRegistry {
@@ -10,7 +11,7 @@ export class ToolRegistry {
   private readonly tools = new Map<string, Tool>();
 
   constructor(private readonly docs: DocumentsService) {
-    [getCurrentTime, calculator, listFiles, readFileTool, this.searchDocumentsTool()].forEach((t) =>
+    [getCurrentTime, calculator, listFiles, readFileTool, webSearchTool, this.searchDocumentsTool()].forEach((t) =>
       this.tools.set(t.name, t),
     );
   }

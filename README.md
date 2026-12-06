@@ -1,7 +1,7 @@
 # Clank — Less typing. More doing.
 
 A fully local AI agent with tool use and document Q&A. It runs on your own machine using
-[Ollama](https://ollama.com), so your data never leaves your laptop.
+[Ollama](https://ollama.com), so your documents and chats never leave your laptop (live web search is optional and only sends the search query).
 
 ![demo](docs/demo.gif)
 
@@ -9,6 +9,7 @@ A fully local AI agent with tool use and document Q&A. It runs on your own machi
 
 - **Agent loop built from scratch**: instructions, tool registry, decision step, execution loop, loop guard and step limit (no agent framework)
 - **Tool use**: calculator, clock, file listing, file reading (sandboxed to one folder) and document search
+- **Live web search**: current events, scores and prices through Tavily (free tier), with a no-key Wikipedia fallback
 - **RAG over your documents**: drop in `.txt`, `.md` or `.pdf` files. They are chunked, embedded with `nomic-embed-text` and stored in PostgreSQL + pgvector
 - **Live streaming**: tokens and tool calls stream to the UI over Server-Sent Events, with a working Stop button that cancels the model request
 - **Persistent memory**: conversations are stored in PostgreSQL and fed back to the model as context
@@ -46,7 +47,7 @@ flowchart LR
 
 | Layer | Technology |
 |---|---|
-| Model | Ollama (`qwen2.5:3b` for chat, `nomic-embed-text` for embeddings) |
+| Model | Ollama (`qwen2.5:7b` for chat, `nomic-embed-text` for embeddings) |
 | Backend | NestJS, TypeScript, `pg` |
 | Database | PostgreSQL 17 + pgvector |
 | Frontend | React, TypeScript, Vite |
@@ -60,7 +61,7 @@ Node.js 22+, [Ollama](https://ollama.com), PostgreSQL 17 with the pgvector exten
 
 ### 1. Models
 
-    ollama pull qwen2.5:3b
+    ollama pull qwen2.5:7b
     ollama pull nomic-embed-text
 
 ### 2. Database (either option)
@@ -90,8 +91,9 @@ Node.js 22+, [Ollama](https://ollama.com), PostgreSQL 17 with the pgvector exten
 | `PORT` | `3001` | Backend port |
 | `DATABASE_URL` | `postgres://postgres:postgres@localhost:5433/agent` | PostgreSQL connection |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama server |
-| `OLLAMA_MODEL` | `qwen2.5:3b` | Chat model (try `qwen3:8b` for better tool use) |
+| `OLLAMA_MODEL` | `qwen2.5:7b` | Default chat model (use `qwen2.5:3b` for a faster, lighter one) |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Embedding model (768 dimensions) |
+| `TAVILY_API_KEY` | _(empty)_ | Optional. Enables live web search; without it Clank falls back to Wikipedia |
 | `VITE_API_URL` | `http://localhost:3001` | Backend URL used by the frontend |
 
 ## API

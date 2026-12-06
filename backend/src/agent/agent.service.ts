@@ -16,18 +16,22 @@ You also have tools. Use them when they help:
 - get_current_time: for the current date or time. Never guess it.
 - search_documents: to look something up in the user's documents.
 - list_files / read_file: to list files or read a whole file.
+- web_search: for anything recent or that may have changed: news, sports results and winners, prices, elections, "latest" or "current" anything. Your built-in knowledge has a cutoff and is out of date, so search first instead of guessing, and mention the source names in your answer.
 
 Style: be clear and concise. Use Markdown (lists, code blocks) when it helps. If you are not sure about something, say so instead of making it up.
 
 If a tool returns an error, explain it or try another approach. Never repeat the exact same tool call.`;
 
+const today = () =>
+  new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
 // Kept identical between messages so Ollama can cache the start of the prompt
 function buildSystemPrompt(names: string[]): string {
   if (!names.length) {
-    return `${BASE_PROMPT}\n\nThe user has not added any documents to the knowledge base yet.`;
+    return `${BASE_PROMPT}\n\nToday's date is ${today()}.\n\nThe user has not added any documents to the knowledge base yet.`;
   }
   return (
-    `${BASE_PROMPT}\n\n` +
+    `${BASE_PROMPT}\n\nToday's date is ${today()}.\n\n` +
     `The user's knowledge base contains these files: ${names.join(', ')}.\n` +
     `Phrases like "my resume", "this document" or "the file" refer to these files.\n` +
     `If the user asks about their documents and you cannot find the answer in them, say so instead of guessing.`
