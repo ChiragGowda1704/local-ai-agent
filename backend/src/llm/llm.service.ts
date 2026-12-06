@@ -15,7 +15,7 @@ const TIMEOUT_MS = 180_000;
 export class LlmService {
   private readonly logger = new Logger(LlmService.name);
   private readonly baseUrl = process.env.OLLAMA_URL ?? 'http://localhost:11434';
-  private readonly model = process.env.OLLAMA_MODEL ?? 'qwen2.5:3b';
+  private readonly model = process.env.OLLAMA_MODEL ?? 'qwen2.5:7b';
 
   private signals(signal?: AbortSignal) {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
@@ -36,7 +36,7 @@ export class LlmService {
         messages,
         tools,
         stream,
-        options: { temperature: 0.2 },
+        options: { temperature: 0.3, num_ctx: 8192 },
       }),
       signal,
     });

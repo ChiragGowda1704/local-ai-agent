@@ -575,8 +575,8 @@ export default function App() {
           <div className="brand">
             <Orb size={38} thinking={loading} />
             <div>
-              <b>Agent</b>
-              <small>local · private · yours</small>
+              <b>Clank</b>
+              <small>Less typing. More doing.</small>
             </div>
             <button className="toggle-btn small" onClick={toggleSidebar} title="Close sidebar (⌘B)" aria-label="Close sidebar">
               <SidebarIcon />
@@ -669,8 +669,8 @@ export default function App() {
               {messages.length === 0 && (
                 <div className="hero">
                   <Orb size={92} />
-                  <h1>What can I help you with?</h1>
-                  <p>I run on your machine. I can calculate, check the time and search your documents. Drop a PDF anywhere to teach me something new.</p>
+                  <span className="kicker">Meet Clank</span><h1>Less typing. More doing.</h1>
+                  <p>Ask me anything, from quick questions and code to your own documents. I run fully on your machine, so nothing leaves your laptop. Drop a PDF anywhere to teach me something new.</p>
                   <div className="cards">
                     {CARDS.map((c, i) => (
                       <button
@@ -711,7 +711,7 @@ export default function App() {
                   value={input}
                   onChange={onInput}
                   onKeyDown={onKeyDown}
-                  placeholder="Ask anything…"
+                  placeholder="Ask Clank anything…"
                   rows={1}
                   disabled={loading}
                 />

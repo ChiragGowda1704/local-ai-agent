@@ -1,4 +1,4 @@
-# Local AI Agent
+# Clank — Less typing. More doing.
 
 A fully local AI agent with tool use and document Q&A. It runs on your own machine using
 [Ollama](https://ollama.com), so your data never leaves your laptop.
