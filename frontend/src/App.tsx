@@ -180,10 +180,12 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(initialSidebarOpen);
   const [theme, setTheme] = useState<ThemeId>(loadTheme);
   const [uploading, setUploading] = useState(0);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string; kind: 'ok' | 'error' } | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -191,7 +193,10 @@ export default function App() {
   const scrollToBottom = useCallback((smooth: boolean) => {
     bottomRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' });
   }, []);
-  const growScroll = useCallback(() => scrollToBottom(false), [scrollToBottom]);
+  const growScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 140) scrollToBottom(false);
+  }, [scrollToBottom]);
 
   const showToast = useCallback((text: string, kind: 'ok' | 'error') => {
     setToast({ id: Date.now(), text, kind });
@@ -377,6 +382,12 @@ export default function App() {
     e.target.value = '';
     if (files.length) uploadFiles(files);
   }
+
+  useEffect(() => {
+    if (!confirmKey) return;
+    const t = setTimeout(() => setConfirmKey(null), 3000);
+    return () => clearTimeout(t);
+  }, [confirmKey]);
 
   async function removeDoc(source: string) {
     try {
@@ -578,9 +589,6 @@ export default function App() {
               <b>Clank</b>
               <small>Less typing. More doing.</small>
             </div>
-            <button className="toggle-btn small" onClick={toggleSidebar} title="Close sidebar (⌘B)" aria-label="Close sidebar">
-              <SidebarIcon />
-            </button>
           </div>
 
           <button className="new-chat" onClick={newChat} disabled={loading}>
@@ -598,8 +606,20 @@ export default function App() {
                 onClick={() => !loading && openConversation(c.id)}
               >
                 <span className="convo-title">{c.title}</span>
-                <button className="del" title="Delete chat" onClick={(e) => removeConversation(c.id, e)}>
-                  ×
+                <button
+                  className={'del' + (confirmKey === 'chat:' + c.id ? ' confirm' : '')}
+                  title="Delete chat"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (confirmKey === 'chat:' + c.id) {
+                      setConfirmKey(null);
+                      removeConversation(c.id, e);
+                    } else {
+                      setConfirmKey('chat:' + c.id);
+                    }
+                  }}
+                >
+                  {confirmKey === 'chat:' + c.id ? 'Delete?' : '×'}
                 </button>
               </div>
             ))}
@@ -627,8 +647,19 @@ export default function App() {
                     {d.source}
                   </span>
                   <small>{d.chunk_count}</small>
-                  <button className="del" title="Remove document" onClick={() => removeDoc(d.source)}>
-                    ×
+                  <button
+                    className={'del' + (confirmKey === 'doc:' + d.source ? ' confirm' : '')}
+                    title="Remove document"
+                    onClick={() => {
+                      if (confirmKey === 'doc:' + d.source) {
+                        setConfirmKey(null);
+                        removeDoc(d.source);
+                      } else {
+                        setConfirmKey('doc:' + d.source);
+                      }
+                    }}
+                  >
+                    {confirmKey === 'doc:' + d.source ? 'Delete?' : '×'}
                   </button>
                 </div>
               ))}
@@ -664,7 +695,7 @@ export default function App() {
             <h2>{activeTitle}</h2>
           </header>
 
-          <div className="scroll">
+          <div className="scroll" ref={scrollRef}>
             <div className="thread">
               {messages.length === 0 && (
                 <div className="hero">
