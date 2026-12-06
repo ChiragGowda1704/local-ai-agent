@@ -1,0 +1,18 @@
+# Optional: PostgreSQL + pgvector in one command (instead of installing Postgres yourself).
+# Don't run this at the same time as a local Postgres on port 5433.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: agent-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: agent
+    ports:
+      - "5433:5432"
+    volumes:
+      - agent_pgdata:/var/lib/postgresql/data
+
+volumes:
+  agent_pgdata:

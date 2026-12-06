@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.DS_Store
+*.log
+
+# uploaded documents stay local; the sample files are kept
+backend/workspace/*
+!backend/workspace/.gitkeep
+!backend/workspace/notes.txt
+!backend/workspace/project-falcon.txt
+!backend/workspace/team-policies.md
