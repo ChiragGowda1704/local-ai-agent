@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { DbService } from '../db/db.service.js';
 import { EmbeddingService } from '../llm/embedding.service.js';
 import { chunkCode } from './chunk-code.js';
@@ -17,7 +17,7 @@ export type RepoRow = {
   created_at: Date;
 };
 
-const MAX_CHUNKS = 2500;
+const MAX_CHUNKS = Number(process.env.MAX_REPO_CHUNKS ?? 2500);
 const EMBED_BATCH = 48;
 const MAX_READ_LINES = 220;
 const MAX_READ_CHARS = 9000;
@@ -119,6 +119,13 @@ export class ReposService implements OnModuleInit {
       [ref.owner, ref.name],
     );
     if (existing.rows[0]?.status === 'indexing') return existing.rows[0];
+    if (!existing.rows[0]) {
+      const max = Number(process.env.MAX_REPOS ?? 0);
+      if (max > 0) {
+        const { rows: counted } = await this.db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM repos`);
+        if (counted[0].n >= max) throw new BadRequestException(`Demo limit reached (${max} repos). Remove one first.`);
+      }
+    }
 
     const { rows } = existing.rows[0]
       ? await this.db.pool.query<RepoRow>(

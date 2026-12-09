@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Headers,
   Logger,
   NotFoundException,
   Post,
@@ -11,6 +12,7 @@ import type { ServerResponse } from 'node:http';
 import { AgentService } from './agent.service.js';
 import type { AgentEvent, AgentResult } from './agent.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
+import { ownerFrom } from '../conversations/owner.js';
 import { ReposService } from '../repos/repos.service.js';
 import { RequestAbortedError } from '../llm/errors.js';
 
@@ -28,7 +30,7 @@ export class AgentController {
     private readonly repos: ReposService,
   ) {}
 
-  private async prepare(body: ChatBody) {
+  private async prepare(body: ChatBody, owner: string) {
     const message = body?.message?.trim();
     if (!message) throw new BadRequestException('`message` must be a non-empty string');
     if (message.length > MAX_MESSAGE_CHARS) {
@@ -47,10 +49,10 @@ export class AgentController {
     let conversationId = body.conversationId;
     let created = false;
     if (conversationId) {
-      await this.conversations.assertExists(conversationId);
+      await this.conversations.assertExists(conversationId, owner);
     } else {
       const title = message.length > 40 ? message.slice(0, 40) + '…' : message;
-      conversationId = (await this.conversations.create(title)).id;
+      conversationId = (await this.conversations.create(title, owner)).id;
       created = true;
     }
 
@@ -69,8 +71,9 @@ export class AgentController {
 
   // Plain JSON version (handy for curl)
   @Post('chat')
-  async chat(@Body() body: ChatBody) {
-    const { conversationId, message, history, created, repoId } = await this.prepare(body);
+  async chat(@Body() body: ChatBody, @Headers('x-client-id') clientId?: string) {
+    const owner = ownerFrom(clientId);
+    const { conversationId, message, history, created, repoId } = await this.prepare(body, owner);
     try {
       const result = await this.agent.run(
         [...history, { role: 'user', content: message }],
@@ -80,15 +83,20 @@ export class AgentController {
       await this.save(conversationId, message, result);
       return { conversationId, ...result };
     } catch (err) {
-      if (created) await this.conversations.remove(conversationId).catch(() => undefined);
+      if (created) await this.conversations.remove(conversationId, owner).catch(() => undefined);
       throw err;
     }
   }
 
   // Server-Sent Events version (used by the React app)
   @Post('chat/stream')
-  async chatStream(@Body() body: ChatBody, @Res() res: ServerResponse) {
-    const { conversationId, message, history, created, repoId } = await this.prepare(body);
+  async chatStream(
+    @Body() body: ChatBody,
+    @Res() res: ServerResponse,
+    @Headers('x-client-id') clientId?: string,
+  ) {
+    const owner = ownerFrom(clientId);
+    const { conversationId, message, history, created, repoId } = await this.prepare(body, owner);
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -98,7 +106,7 @@ export class AgentController {
     });
     res.flushHeaders();
 
-    // If the browser disconnects (Stop button), cancel the Ollama request too
+    // If the browser disconnects (Stop button), cancel the model request too
     const abort = new AbortController();
     res.on('close', () => {
       if (!res.writableEnded) abort.abort();
@@ -130,7 +138,7 @@ export class AgentController {
         await this.save(conversationId, message, { reply, steps: [] }).catch(() => undefined);
       } else {
         this.logger.error(`Stream failed: ${err instanceof Error ? err.message : String(err)}`);
-        if (created) await this.conversations.remove(conversationId).catch(() => undefined);
+        if (created) await this.conversations.remove(conversationId, owner).catch(() => undefined);
         send({ type: 'error', message: err instanceof Error ? err.message : 'Something went wrong' });
       }
     } finally {

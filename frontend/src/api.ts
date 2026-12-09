@@ -2,14 +2,73 @@ import type { AgentEvent, Conversation, ConversationDetail, DocumentInfo, RepoIn
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
 
+/* ---------- identity: an anonymous per-browser id, and the demo passcode ---------- */
+function clientId(): string {
+  try {
+    let id = localStorage.getItem('agent-client-id');
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem('agent-client-id', id);
+    }
+    return id;
+  } catch {
+    return 'anonymous-browser';
+  }
+}
+
+export const getPasscode = () => {
+  try {
+    return localStorage.getItem('agent-passcode') ?? '';
+  } catch {
+    return '';
+  }
+};
+
+export const setPasscode = (value: string) => {
+  try {
+    localStorage.setItem('agent-passcode', value);
+  } catch {
+    /* ignore */
+  }
+};
+
+function authHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'x-client-id': clientId() };
+  const passcode = getPasscode();
+  if (passcode) headers['x-passcode'] = passcode;
+  return headers;
+}
+
+function unauthorized(): never {
+  window.dispatchEvent(new Event('auth-required'));
+  throw new Error('Passcode required');
+}
+
+/* Used by the start screen: "ok" means in, "locked" means we need the passcode, anything else throws */
+export async function checkAuth(): Promise<'ok' | 'locked'> {
+  const res = await fetch(`${API_URL}/auth/check`, {
+    headers: authHeaders(),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (res.status === 401) return 'locked';
+  if (!res.ok) throw new Error(`status ${res.status}`);
+  const data = await res.json();
+  if (!data?.ok) throw new Error('unexpected response');
+  return 'ok';
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, init);
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: { ...authHeaders(), ...(init?.headers as Record<string, string> | undefined) },
+    });
   } catch {
-    throw new Error('Cannot reach the backend. Is it running on port 3001?');
+    throw new Error('Cannot reach the backend. Is it running?');
   }
 
+  if (res.status === 401) unauthorized();
   if (!res.ok) {
     let detail = '';
     try {
@@ -75,15 +134,16 @@ export async function streamAgent(
   try {
     res = await fetch(`${API_URL}/agent/chat/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ conversationId: conversationId ?? undefined, message, model, repoId }),
       signal,
     });
   } catch {
     if (signal.aborted) return;
-    throw new Error('Cannot reach the backend. Is it running on port 3001?');
+    throw new Error('Cannot reach the backend. Is it running?');
   }
 
+  if (res.status === 401) unauthorized();
   if (!res.ok || !res.body) {
     let detail = '';
     try {

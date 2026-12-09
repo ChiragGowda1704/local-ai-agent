@@ -10,3 +10,7 @@ backend/workspace/*
 !backend/workspace/notes.txt
 !backend/workspace/project-falcon.txt
 !backend/workspace/team-policies.md
+
+# any env file with secrets (the example stays)
+.env.*
+!.env.example

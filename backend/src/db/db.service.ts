@@ -8,7 +8,13 @@ export class DbService implements OnModuleInit, OnModuleDestroy {
   readonly pool = new pg.Pool({
     connectionString:
       process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5433/agent',
+    max: Number(process.env.DB_POOL_MAX ?? 5),
   });
+
+  constructor() {
+    // Hosted databases (Neon) close idle connections. Without this listener Node would crash on that.
+    this.pool.on('error', (err) => this.logger.warn(`Idle database connection dropped: ${err.message}`));
+  }
 
   async onModuleInit() {
     await this.pool.query(`
@@ -29,6 +35,10 @@ export class DbService implements OnModuleInit, OnModuleDestroy {
       );
 
       CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages (conversation_id, id);
+
+      -- which browser a chat belongs to (only used when SCOPE_CHATS=true)
+      ALTER TABLE conversations ADD COLUMN IF NOT EXISTS owner TEXT NOT NULL DEFAULT '';
+      CREATE INDEX IF NOT EXISTS idx_conversations_owner ON conversations (owner, updated_at DESC);
     `);
     this.logger.log('Database ready');
   }

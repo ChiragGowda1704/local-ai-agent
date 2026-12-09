@@ -1,6 +1,8 @@
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 
 export interface ToolCall {
+  id?: string; // set by OpenAI-compatible providers
+  extra_content?: unknown; // provider extras that must be sent back unchanged (e.g. Gemini thought signatures)
   function: {
     name: string;
     arguments: Record<string, unknown>;

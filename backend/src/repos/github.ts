@@ -10,9 +10,9 @@ export interface RepoFile {
   content: string;
 }
 
-const MAX_ZIP_BYTES = 80 * 1024 * 1024;
+const MAX_ZIP_BYTES = Number(process.env.MAX_REPO_ZIP_MB ?? 80) * 1024 * 1024;
 const MAX_FILE_BYTES = 150_000;
-const MAX_FILES = 600;
+const MAX_FILES = Number(process.env.MAX_REPO_FILES ?? 600);
 
 const IGNORED_DIRS = new Set([
   'node_modules', '.git', 'dist', 'build', 'out', '.next', '.nuxt', '.cache', 'coverage', 'vendor',
@@ -59,9 +59,9 @@ export async function downloadRepoZip(ref: RepoRef): Promise<Uint8Array> {
   if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
 
   const declared = Number(res.headers.get('content-length') ?? 0);
-  if (declared > MAX_ZIP_BYTES) throw new Error('Repository is too large (over 80 MB)');
+  if (declared > MAX_ZIP_BYTES) throw new Error(`Repository is too large (over ${Math.round(MAX_ZIP_BYTES / 1048576)} MB)`);
   const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.byteLength > MAX_ZIP_BYTES) throw new Error('Repository is too large (over 80 MB)');
+  if (buf.byteLength > MAX_ZIP_BYTES) throw new Error(`Repository is too large (over ${Math.round(MAX_ZIP_BYTES / 1048576)} MB)`);
   return buf;
 }
 

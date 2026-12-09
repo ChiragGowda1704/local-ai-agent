@@ -11,29 +11,33 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export class ConversationsService {
   constructor(private readonly db: DbService) {}
 
-  async create(title: string): Promise<ConversationRow> {
+  async create(title: string, owner: string): Promise<ConversationRow> {
     const { rows } = await this.db.pool.query<ConversationRow>(
-      `INSERT INTO conversations (title) VALUES ($1) RETURNING id, title, updated_at`,
-      [title],
+      `INSERT INTO conversations (title, owner) VALUES ($1, $2) RETURNING id, title, updated_at`,
+      [title, owner],
     );
     return rows[0];
   }
 
-  async list(): Promise<ConversationRow[]> {
+  async list(owner: string): Promise<ConversationRow[]> {
     const { rows } = await this.db.pool.query<ConversationRow>(
-      `SELECT id, title, updated_at FROM conversations ORDER BY updated_at DESC LIMIT 100`,
+      `SELECT id, title, updated_at FROM conversations WHERE owner = $1 ORDER BY updated_at DESC LIMIT 100`,
+      [owner],
     );
     return rows;
   }
 
-  async assertExists(id: string): Promise<void> {
+  async assertExists(id: string, owner: string): Promise<void> {
     if (!UUID_RE.test(id)) throw new NotFoundException('Conversation not found');
-    const { rowCount } = await this.db.pool.query(`SELECT 1 FROM conversations WHERE id = $1`, [id]);
+    const { rowCount } = await this.db.pool.query(
+      `SELECT 1 FROM conversations WHERE id = $1 AND owner = $2`,
+      [id, owner],
+    );
     if (!rowCount) throw new NotFoundException('Conversation not found');
   }
 
-  async get(id: string) {
-    await this.assertExists(id);
+  async get(id: string, owner: string) {
+    await this.assertExists(id, owner);
     const conv = await this.db.pool.query<ConversationRow>(
       `SELECT id, title, updated_at FROM conversations WHERE id = $1`,
       [id],
@@ -65,8 +69,8 @@ export class ConversationsService {
     await this.db.pool.query(`UPDATE conversations SET updated_at = now() WHERE id = $1`, [id]);
   }
 
-  async remove(id: string): Promise<void> {
-    await this.assertExists(id);
+  async remove(id: string, owner: string): Promise<void> {
+    await this.assertExists(id, owner);
     await this.db.pool.query(`DELETE FROM conversations WHERE id = $1`, [id]);
   }
 }
