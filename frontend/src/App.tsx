@@ -29,6 +29,12 @@ import './App.css';
 
 const MOBILE_BP = 860;
 
+// Tool chips are shown live while Clank works. Set this to true to keep them after the answer too.
+const SHOW_STEPS_AFTER_ANSWER = false;
+
+// true when the app talks to a backend on this machine (not the hosted demo)
+const IS_LOCAL = /localhost|127\.0\.0\.1/.test(import.meta.env.VITE_API_URL ?? 'http://localhost:3001');
+
 const TOOL_META: Record<string, { icon: string; label: string }> = {
   calculator: { icon: '🧮', label: 'Calculator' },
   get_current_time: { icon: '🕒', label: 'Clock' },
@@ -157,7 +163,7 @@ function AssistantMessage({
     <div className="msg assistant">
       <Orb size={30} thinking={!!m.streaming} />
       <div className="msg-body">
-        {m.steps && m.steps.length > 0 && <ToolTimeline steps={m.steps} />}
+        {m.steps && m.steps.length > 0 && (m.streaming || SHOW_STEPS_AFTER_ANSWER) && <ToolTimeline steps={m.steps} />}
 
         {m.streaming && !m.content && (
           <div className="thinking-row">
@@ -782,7 +788,7 @@ export default function App() {
               ))}
             </div>
             <span className="status">
-              <i /> running locally
+              <i /> {IS_LOCAL ? 'running locally' : 'live demo'}
             </span>
           </div>
         </aside>
@@ -824,9 +830,9 @@ export default function App() {
                   <span className="kicker">Meet Clank</span>
                   <h1>Less typing. More doing.</h1>
                   <p>
-                    Ask me anything, from quick questions and code to your own documents. Paste a GitHub link to chat
-                    about any codebase. The AI runs on your machine, and the web is only searched when you need fresh
-                    facts. Drop a PDF anywhere to teach me something new.
+                    {IS_LOCAL
+                      ? 'Ask me anything, from quick questions and code to your own documents. Paste a GitHub link to chat about any codebase. The AI runs on your machine, and the web is only searched when you need fresh facts. Drop a PDF anywhere to teach me something new.'
+                      : 'Ask me anything, from quick questions and code to chatting about any GitHub repo: paste a link and I will read it. In this demo the AI runs on a hosted model, and the web is only searched when you need fresh facts. Run Clank locally to keep everything on your own machine.'}
                   </p>
                 </div>
               )}
