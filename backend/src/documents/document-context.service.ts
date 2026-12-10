@@ -3,7 +3,7 @@ import { DbService } from '../db/db.service.js';
 import { DocumentsService, SearchHit } from './documents.service.js';
 
 // Tune these if answers feel off (check real scores with POST /documents/search)
-const MIN_SCORE = 0.55; // ignore weak matches
+const MIN_SCORE = Number(process.env.DOC_MIN_SCORE ?? 0.55); // ignore weak matches
 const TOP_K = 4;
 const WHOLE_DOC_MAX_CHUNKS = 12; // short docs (like a resume) can be given in full
 const MAX_CONTEXT_CHARS = 6500;

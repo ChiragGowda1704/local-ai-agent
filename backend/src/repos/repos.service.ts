@@ -123,7 +123,15 @@ export class ReposService implements OnModuleInit {
       const max = Number(process.env.MAX_REPOS ?? 0);
       if (max > 0) {
         const { rows: counted } = await this.db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM repos`);
-        if (counted[0].n >= max) throw new BadRequestException(`Demo limit reached (${max} repos). Remove one first.`);
+        if (counted[0].n >= max) {
+          // make room: drop the oldest repo that is not being indexed
+          const dropped = await this.db.pool.query(
+            `DELETE FROM repos WHERE id = (SELECT id FROM repos WHERE status <> 'indexing' ORDER BY created_at ASC LIMIT 1)`,
+          );
+          if (!dropped.rowCount) {
+            throw new BadRequestException('The demo is busy indexing other repositories. Please try again in a minute.');
+          }
+        }
       }
     }
 

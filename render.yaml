@@ -36,6 +36,10 @@ services:
         value: "500"
       - key: MAX_REPO_ZIP_MB
         value: "25"
+      - key: REPO_LIMIT
+        value: "3"
+      - key: GLOBAL_CHAT_LIMIT
+        value: "300"
       # Render will ask you for these when you create the service
       - key: DATABASE_URL
         sync: false
@@ -44,8 +48,6 @@ services:
       - key: LLM_MODEL
         sync: false
       - key: GEMINI_API_KEY
-        sync: false
-      - key: APP_PASSCODE
         sync: false
       - key: CORS_ORIGIN
         sync: false

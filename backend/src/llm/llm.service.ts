@@ -24,6 +24,17 @@ type Stats = {
 
 type PendingCall = { id?: string; extra?: unknown; name: string; args: string };
 
+// Some providers (Gemini) reject a tool whose parameters have no properties.
+// Such tools are sent without "parameters", and an empty "required" list is dropped.
+function cleanTool(tool: ToolSchema): Record<string, unknown> {
+  const { parameters, ...fn } = tool.function;
+  const props = (parameters?.properties ?? {}) as Record<string, unknown>;
+  if (Object.keys(props).length === 0) return { type: 'function', function: fn };
+  const { required, ...rest } = parameters;
+  const keepRequired = Array.isArray(required) && required.length > 0;
+  return { type: 'function', function: { ...fn, parameters: keepRequired ? parameters : rest } };
+}
+
 @Injectable()
 export class LlmService implements OnModuleInit {
   private readonly logger = new Logger(LlmService.name);
@@ -277,7 +288,7 @@ export class LlmService implements OnModuleInit {
       body: JSON.stringify({
         model,
         messages: this.toCloudMessages(messages),
-        ...(tools?.length ? { tools } : {}),
+        ...(tools?.length ? { tools: tools.map(cleanTool) } : {}),
         stream: true,
         ...(this.temperature ? { temperature: Number(this.temperature) } : {}),
         ...(this.effort ? { reasoning_effort: this.effort } : {}),
@@ -288,6 +299,10 @@ export class LlmService implements OnModuleInit {
     if (!res.ok) {
       const text = (await res.text()).slice(0, 400);
       this.logger.error(`AI provider error ${res.status}: ${text}`);
+      if (res.status === 400 && tools?.length) {
+        this.logger.warn('The provider rejected the request, retrying without tools');
+        return this.streamCloud(model, messages, undefined, onToken, signal);
+      }
       if (res.status === 429) {
         throw new HttpException('The AI provider is rate limiting requests (free tier). Wait a minute and try again.', 429);
       }
