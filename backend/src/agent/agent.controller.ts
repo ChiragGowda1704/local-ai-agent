@@ -40,7 +40,7 @@ export class AgentController {
     // Repo mode: the repo must exist and be fully indexed
     let repoId: number | undefined;
     if (body.repoId !== undefined && body.repoId !== null) {
-      const repo = await this.repos.get(Number(body.repoId));
+      const repo = await this.repos.get(Number(body.repoId), owner);
       if (!repo) throw new NotFoundException('Repository not found');
       if (repo.status !== 'ready') throw new BadRequestException('That repository is not ready yet');
       repoId = repo.id;

@@ -24,6 +24,7 @@ import type { Conversation, DocumentInfo, Step, UiMessage } from './types';
 import NeuralBackground from './components/NeuralBackground';
 import Orb from './components/Orb';
 import RepoPanel, { type SelectedRepo } from './components/RepoPanel';
+import AccountChip from './components/AccountChip';
 import { citeComponents } from './components/citations';
 import './App.css';
 
@@ -774,6 +775,8 @@ export default function App() {
               {documents.length === 0 && <p className="empty-list">Drop .txt, .md or .pdf files anywhere</p>}
             </div>
           </div>
+
+          <AccountChip />
 
           <div className="sidebar-foot">
             <div className="themes">

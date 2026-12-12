@@ -1,105 +1,127 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { checkAuth, setPasscode } from '../api';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import type { User } from 'firebase/auth';
+import { pingServer } from '../api';
+import { authEnabled, logOut, onUser, signInAsGuest, signInWithGoogle } from '../firebase';
 import Orb from './Orb';
 
-type Phase = 'checking' | 'waking' | 'locked' | 'error' | 'ok';
+function friendly(err: unknown): string {
+  const code = (err as { code?: string })?.code ?? '';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return '';
+  if (code === 'auth/popup-blocked') return 'Your browser blocked the sign-in popup. Allow popups for this site and try again.';
+  if (code === 'auth/unauthorized-domain') {
+    return 'This website is not authorized yet. In Firebase: Authentication, Settings, Authorized domains.';
+  }
+  if (code === 'auth/operation-not-allowed') return 'That sign-in method is not enabled in Firebase yet.';
+  return 'Sign-in failed. Please try again.';
+}
 
-// Shown before the app: wakes up a sleeping free-tier server (with a friendly message) and asks for the passcode
+// Shown before the app: sign-in, plus a friendly message while a sleeping free-tier server wakes up
 export default function AuthGate({ children }: { children: ReactNode }) {
-  const [phase, setPhase] = useState<Phase>('checking');
-  const [code, setCode] = useState('');
-  const [wrong, setWrong] = useState(false);
+  const [user, setUser] = useState<User | null | undefined>(authEnabled ? undefined : null);
+  const [serverUp, setServerUp] = useState(false);
+  const [gaveUp, setGaveUp] = useState(false);
+  const [wakeRun, setWakeRun] = useState(0);
   const [busy, setBusy] = useState(false);
-  const runId = useRef(0);
+  const [error, setError] = useState('');
 
-  const connect = useCallback(async () => {
-    const id = ++runId.current;
-    setPhase('checking');
-
-    for (let attempt = 1; attempt <= 40; attempt++) {
-      try {
-        const result = await checkAuth();
-        if (id !== runId.current) return;
-        setPhase(result);
-        return;
-      } catch {
-        if (id !== runId.current) return;
-        if (attempt >= 2) setPhase('waking');
-        await new Promise((r) => setTimeout(r, 3000));
-      }
-    }
-    if (id === runId.current) setPhase('error');
+  // who is signed in (restored from the browser's saved session)
+  useEffect(() => {
+    if (!authEnabled) return;
+    return onUser(setUser);
   }, []);
 
+  // wake the server in the background while the person signs in
   useEffect(() => {
-    void connect();
-    const onAuthRequired = () => setPhase('locked');
-    window.addEventListener('auth-required', onAuthRequired);
+    let cancelled = false;
+    (async () => {
+      setGaveUp(false);
+      for (let attempt = 0; attempt < 40 && !cancelled; attempt++) {
+        if (await pingServer()) {
+          if (!cancelled) setServerUp(true);
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      if (!cancelled) setGaveUp(true);
+    })();
     return () => {
-      runId.current++;
-      window.removeEventListener('auth-required', onAuthRequired);
+      cancelled = true;
     };
-  }, [connect]);
+  }, [wakeRun]);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!code.trim() || busy) return;
+  // a rejected token sends you back to the sign-in screen
+  useEffect(() => {
+    const onAuthRequired = () => void logOut();
+    window.addEventListener('auth-required', onAuthRequired);
+    return () => window.removeEventListener('auth-required', onAuthRequired);
+  }, []);
+
+  async function run(fn: () => Promise<unknown>) {
     setBusy(true);
-    setWrong(false);
-    setPasscode(code.trim());
+    setError('');
     try {
-      const result = await checkAuth();
-      if (result === 'ok') setPhase('ok');
-      else setWrong(true);
-    } catch {
-      setWrong(true);
+      await fn();
+    } catch (e) {
+      setError(friendly(e));
     } finally {
       setBusy(false);
     }
   }
 
-  if (phase === 'ok') return <>{children}</>;
-
-  return (
+  const card = (content: ReactNode, thinking = false) => (
     <div className="gate">
       <div className="gate-card">
-        <Orb size={72} thinking={phase === 'checking' || phase === 'waking'} />
+        <Orb size={72} thinking={thinking} />
         <h1>Clank</h1>
         <p className="gate-tag">Less typing. More doing.</p>
-
-        {phase === 'checking' && <p className="gate-note">Connecting…</p>}
-
-        {phase === 'waking' && (
-          <p className="gate-note">
-            Waking up the server… free hosting goes to sleep when nobody is around, so this can take up to a minute.
-          </p>
-        )}
-
-        {phase === 'error' && (
-          <>
-            <p className="gate-note">Can't reach the server right now.</p>
-            <button className="gate-btn" onClick={() => void connect()}>
-              Try again
-            </button>
-          </>
-        )}
-
-        {phase === 'locked' && (
-          <form className="gate-form" onSubmit={submit}>
-            <input
-              type="password"
-              autoFocus
-              placeholder="Passcode"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-            <button className="gate-btn" disabled={busy || !code.trim()}>
-              {busy ? '…' : 'Enter'}
-            </button>
-            {wrong && <p className="gate-wrong">That passcode didn't work.</p>}
-          </form>
-        )}
+        {content}
       </div>
     </div>
   );
+
+  // 1. Firebase is restoring the saved session
+  if (authEnabled && user === undefined) return card(<p className="gate-note">Connecting…</p>, true);
+
+  // 2. Not signed in yet
+  if (authEnabled && !user) {
+    return card(
+      <>
+        <div className="gate-actions">
+          <button className="gate-btn google" disabled={busy} onClick={() => void run(signInWithGoogle)}>
+            <b>G</b> Continue with Google
+          </button>
+          <button className="gate-btn ghost" disabled={busy} onClick={() => void run(signInAsGuest)}>
+            Continue as guest
+          </button>
+        </div>
+        {error && <p className="gate-wrong">{error}</p>}
+        <p className="gate-fine">
+          Your chats and repos are private to you. Guests keep theirs in this browser only.
+          {!serverUp && !gaveUp && ' The server is waking up in the background.'}
+        </p>
+      </>,
+    );
+  }
+
+  // 3. Signed in (or no sign-in configured), waiting for the server
+  if (!serverUp) {
+    return card(
+      gaveUp ? (
+        <>
+          <p className="gate-note">Can't reach the server right now.</p>
+          <button className="gate-btn" onClick={() => setWakeRun((n) => n + 1)}>
+            Try again
+          </button>
+        </>
+      ) : (
+        <p className="gate-note">
+          Waking up the server… free hosting goes to sleep when nobody is around, so this can take up to a minute.
+        </p>
+      ),
+      !gaveUp,
+    );
+  }
+
+  // 4. In. The key makes the app start fresh when a different person signs in.
+  return <Fragment key={user?.uid ?? 'local'}>{children}</Fragment>;
 }

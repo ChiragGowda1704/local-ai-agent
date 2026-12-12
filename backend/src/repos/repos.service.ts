@@ -6,7 +6,7 @@ import { downloadRepoZip, extractRepoFiles, parseRepoUrl } from './github.js';
 
 export type RepoRow = {
   id: number;
-  owner: string;
+  owner: string; // the GitHub owner, e.g. "vercel"
   name: string;
   url: string;
   status: 'indexing' | 'ready' | 'failed';
@@ -17,6 +17,7 @@ export type RepoRow = {
   created_at: Date;
 };
 
+const COLS = 'id, owner, name, url, status, progress, message, file_count, chunk_count, created_at';
 const MAX_CHUNKS = Number(process.env.MAX_REPO_CHUNKS ?? 2500);
 const EMBED_BATCH = 48;
 const MAX_READ_LINES = 220;
@@ -47,6 +48,7 @@ export class ReposService implements OnModuleInit {
       await this.db.pool.query(`
         CREATE TABLE IF NOT EXISTS repos (
           id          SERIAL PRIMARY KEY,
+          user_id     TEXT NOT NULL DEFAULT '',
           owner       TEXT NOT NULL,
           name        TEXT NOT NULL,
           url         TEXT NOT NULL,
@@ -55,9 +57,13 @@ export class ReposService implements OnModuleInit {
           message     TEXT NOT NULL DEFAULT '',
           file_count  INT NOT NULL DEFAULT 0,
           chunk_count INT NOT NULL DEFAULT 0,
-          created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-          UNIQUE (owner, name)
+          created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
         );
+
+        -- older databases: repos used to be unique per GitHub repo for everyone, now it is unique per user
+        ALTER TABLE repos DROP CONSTRAINT IF EXISTS repos_owner_name_key;
+        ALTER TABLE repos ADD COLUMN IF NOT EXISTS user_id TEXT NOT NULL DEFAULT '';
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_repos_user_repo ON repos (user_id, lower(owner), lower(name));
 
         CREATE TABLE IF NOT EXISTS repo_files (
           repo_id    INT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
@@ -94,42 +100,56 @@ export class ReposService implements OnModuleInit {
     if (!this.ready) throw new Error('Repo store is not available (is pgvector installed?)');
   }
 
-  /* ---------------- repos ---------------- */
+  /* ---------------- repos (always scoped to one user) ---------------- */
 
-  async list(): Promise<RepoRow[]> {
+  async list(userId: string): Promise<RepoRow[]> {
     this.assertReady();
-    const { rows } = await this.db.pool.query<RepoRow>(`SELECT * FROM repos ORDER BY created_at DESC`);
+    const { rows } = await this.db.pool.query<RepoRow>(
+      `SELECT ${COLS} FROM repos WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId],
+    );
     return rows;
   }
 
-  async get(id: number): Promise<RepoRow | null> {
+  // Pass userId to make sure the repo belongs to that user. Omit it only for trusted internal calls.
+  async get(id: number, userId?: string): Promise<RepoRow | null> {
     this.assertReady();
     if (!Number.isInteger(id)) return null;
-    const { rows } = await this.db.pool.query<RepoRow>(`SELECT * FROM repos WHERE id = $1`, [id]);
+    const { rows } =
+      userId === undefined
+        ? await this.db.pool.query<RepoRow>(`SELECT ${COLS} FROM repos WHERE id = $1`, [id])
+        : await this.db.pool.query<RepoRow>(`SELECT ${COLS} FROM repos WHERE id = $1 AND user_id = $2`, [id, userId]);
     return rows[0] ?? null;
   }
 
   // Adds a repo (or re-indexes an existing one) and starts indexing in the background
-  async add(url: string): Promise<RepoRow> {
+  async add(url: string, userId: string): Promise<RepoRow> {
     this.assertReady();
     const ref = parseRepoUrl(url);
 
     const existing = await this.db.pool.query<RepoRow>(
-      `SELECT * FROM repos WHERE lower(owner) = lower($1) AND lower(name) = lower($2)`,
-      [ref.owner, ref.name],
+      `SELECT ${COLS} FROM repos WHERE user_id = $1 AND lower(owner) = lower($2) AND lower(name) = lower($3)`,
+      [userId, ref.owner, ref.name],
     );
     if (existing.rows[0]?.status === 'indexing') return existing.rows[0];
+
     if (!existing.rows[0]) {
-      const max = Number(process.env.MAX_REPOS ?? 0);
+      const max = Number(process.env.MAX_REPOS ?? 0); // repos per user
       if (max > 0) {
-        const { rows: counted } = await this.db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM repos`);
+        const { rows: counted } = await this.db.pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM repos WHERE user_id = $1`,
+          [userId],
+        );
         if (counted[0].n >= max) {
-          // make room: drop the oldest repo that is not being indexed
+          // make room: drop this user's oldest repo that is not being indexed
           const dropped = await this.db.pool.query(
-            `DELETE FROM repos WHERE id = (SELECT id FROM repos WHERE status <> 'indexing' ORDER BY created_at ASC LIMIT 1)`,
+            `DELETE FROM repos WHERE id = (
+               SELECT id FROM repos WHERE user_id = $1 AND status <> 'indexing' ORDER BY created_at ASC LIMIT 1
+             )`,
+            [userId],
           );
           if (!dropped.rowCount) {
-            throw new BadRequestException('The demo is busy indexing other repositories. Please try again in a minute.');
+            throw new BadRequestException('You are already indexing other repositories. Please try again in a minute.');
           }
         }
       }
@@ -137,13 +157,13 @@ export class ReposService implements OnModuleInit {
 
     const { rows } = existing.rows[0]
       ? await this.db.pool.query<RepoRow>(
-          `UPDATE repos SET status = 'indexing', progress = 0, message = 'Queued' WHERE id = $1 RETURNING *`,
+          `UPDATE repos SET status = 'indexing', progress = 0, message = 'Queued' WHERE id = $1 RETURNING ${COLS}`,
           [existing.rows[0].id],
         )
       : await this.db.pool.query<RepoRow>(
-          `INSERT INTO repos (owner, name, url, status, progress, message)
-           VALUES ($1, $2, $3, 'indexing', 0, 'Queued') RETURNING *`,
-          [ref.owner, ref.name, `https://github.com/${ref.owner}/${ref.name}`],
+          `INSERT INTO repos (user_id, owner, name, url, status, progress, message)
+           VALUES ($1, $2, $3, $4, 'indexing', 0, 'Queued') RETURNING ${COLS}`,
+          [userId, ref.owner, ref.name, `https://github.com/${ref.owner}/${ref.name}`],
         );
 
     const repo = rows[0];
@@ -151,9 +171,9 @@ export class ReposService implements OnModuleInit {
     return repo;
   }
 
-  async remove(id: number): Promise<void> {
+  async remove(id: number, userId: string): Promise<void> {
     this.assertReady();
-    const repo = await this.get(id);
+    const repo = await this.get(id, userId);
     if (!repo) throw new NotFoundException('Repository not found');
     await this.db.pool.query(`DELETE FROM repos WHERE id = $1`, [id]);
   }
@@ -249,7 +269,7 @@ export class ReposService implements OnModuleInit {
 
   /* ---------------- what the agent's tools call ---------------- */
 
-  // "src: 12 files, package.json, README.md ..." (gives the model a map of the repo)
+  // "src/ (12 files), package.json, README.md ..." (gives the model a map of the repo)
   async overview(repoId: number): Promise<string> {
     const { rows } = await this.db.pool.query<{ top: string; n: number; is_file: boolean }>(
       `SELECT split_part(path, '/', 1) AS top, count(*)::int AS n, bool_or(position('/' in path) = 0) AS is_file

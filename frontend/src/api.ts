@@ -1,8 +1,9 @@
 import type { AgentEvent, Conversation, ConversationDetail, DocumentInfo, RepoInfo } from './types';
+import { getToken } from './firebase';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
 
-/* ---------- identity: an anonymous per-browser id, and the demo passcode ---------- */
+/* ---------- identity ---------- */
 function clientId(): string {
   try {
     let id = localStorage.getItem('agent-client-id');
@@ -16,45 +17,27 @@ function clientId(): string {
   }
 }
 
-export const getPasscode = () => {
-  try {
-    return localStorage.getItem('agent-passcode') ?? '';
-  } catch {
-    return '';
-  }
-};
-
-export const setPasscode = (value: string) => {
-  try {
-    localStorage.setItem('agent-passcode', value);
-  } catch {
-    /* ignore */
-  }
-};
-
-function authHeaders(): Record<string, string> {
+// Signed in: the token proves who you are. Otherwise a per-browser id (only used by the older SCOPE_CHATS mode).
+async function authHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'x-client-id': clientId() };
-  const passcode = getPasscode();
-  if (passcode) headers['x-passcode'] = passcode;
+  const token = await getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }
 
 function unauthorized(): never {
   window.dispatchEvent(new Event('auth-required'));
-  throw new Error('Passcode required');
+  throw new Error('Please sign in again');
 }
 
-/* Used by the start screen: "ok" means in, "locked" means we need the passcode, anything else throws */
-export async function checkAuth(): Promise<'ok' | 'locked'> {
-  const res = await fetch(`${API_URL}/auth/check`, {
-    headers: authHeaders(),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (res.status === 401) return 'locked';
-  if (!res.ok) throw new Error(`status ${res.status}`);
-  const data = await res.json();
-  if (!data?.ok) throw new Error('unexpected response');
-  return 'ok';
+// Used by the start screen to wake a sleeping free-tier server (no sign-in needed for this call)
+export async function pingServer(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/`, { signal: AbortSignal.timeout(8_000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -62,7 +45,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: { ...authHeaders(), ...(init?.headers as Record<string, string> | undefined) },
+      headers: { ...(await authHeaders()), ...(init?.headers as Record<string, string> | undefined) },
     });
   } catch {
     throw new Error('Cannot reach the backend. Is it running?');
@@ -134,7 +117,7 @@ export async function streamAgent(
   try {
     res = await fetch(`${API_URL}/agent/chat/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
       body: JSON.stringify({ conversationId: conversationId ?? undefined, message, model, repoId }),
       signal,
     });
